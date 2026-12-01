@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Top spot views</title>
+<!-- Developer tool: picks a Street View that shows each place in data/topspots.json (see README, "Top spots"). -->
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #0f1115; color: #e6e8eb; font: 13px/1.35 system-ui, sans-serif; }
+  header { padding: 8px 12px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  button { background: #1f2430; color: inherit; border: 1px solid #333a48; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  #grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 0 6px 6px; }
+  .cell img { display: block; width: 100%; aspect-ratio: 8 / 5; background: #000; }
+  .cell div { font-size: 12px; padding: 2px 4px; }
+  .old { opacity: 0.85; }
+  b { color: #5eead4; }
+</style>
+</head>
+<body>
+<header>
+  <span id="status">Loading…</span>
+  <button id="download" hidden>Download results</button>
+  <span>
+    <code>?compare=FR&amp;from=0&amp;n=6</code> compares old and new views for some of a country's places.
+    <code>?build=1</code> finds views for every place (resumes from this browser's saved progress).
+  </span>
+</header>
+<div id="grid"></div>
+<script type="module">
+import { initSearch, panoNear } from '../js/search.js';
+import { findView } from '../js/viewpoint.js';
+import { bearing, distance, offset } from '../js/geo.js';
+
+const q = new URLSearchParams(location.search);
+const status = (t) => (document.getElementById('status').textContent = t);
+await new Promise((resolve) => {
+  window.__ready = resolve;
+  const s = document.createElement('script');
+  s.src = 'https://maps.googleapis.com/maps/api/js?v=weekly&loading=async&callback=__ready';
+  document.head.appendChild(s);
+});
+await google.maps.importLibrary('streetView');
+initSearch(google.maps);
+const data = await (await fetch('../data/topspots.json', { cache: 'no-store' })).json();
+const ll = (d) => ({ lat: d.location.latLng.lat(), lng: d.location.latLng.lng() });
+const thumb = (pano, h, p) =>
+  `https://streetviewpixels-pa.googleapis.com/v1/thumbnail?cb_client=maps_sv.tactile&w=480&h=300&panoid=${encodeURIComponent(pano)}&yaw=${h}&pitch=${-p}`;
+function cell(label, pano, h, p, cls = '') {
+  const c = document.createElement('div');
+  c.className = `cell ${cls}`;
+  c.innerHTML = `<img src="${pano ? thumb(pano, Math.round(h), Math.round(p)) : ''}"><div>${label}</div>`;
+  document.getElementById('grid').appendChild(c);
+}
+
+/** The previous approach, for comparison: the nearest street-level panorama to the sight's point, facing it. */
+async function oldView(it) {
+  const onStreet = (d) => Boolean(d?.location?.description);
+  const near = await panoNear(it.lat, it.lng, 50, {});
+  let data = onStreet(near) ? near : null;
+  if (!data) {
+    const probes = [[0, 70], [70, 0], [0, -70], [-70, 0], [50, 50], [-50, -50], [50, -50], [-50, 50]].map(([dx, dy]) => {
+      const p = offset(it.lat, it.lng, dx, dy);
+      return panoNear(p.lat, p.lng, 60, {});
+    });
+    const found = (await Promise.all(probes)).filter(Boolean);
+    data = found.filter(onStreet).sort((a, b) => distance(ll(a), it) - distance(ll(b), it))[0] || near || found[0] || null;
+  }
+  if (!data) for (const r of [300, 800, 2000, 5000]) if ((data = await panoNear(it.lat, it.lng, r, {}))) break;
+  if (!data) return null;
+  const d = distance(ll(data), it);
+  return { data, heading: d > 8 ? bearing(ll(data), it) : 0, pitch: d < 60 ? 12 : 6 };
+}
+
+const spot = (iso, x) => ({ iso, name: x[0], lat: x[1], lng: x[2], kind: x[4] });
+
+if (q.get('compare')) {
+  const iso = q.get('compare');
+  const from = Number(q.get('from') || 0);
+  const list = data[iso].slice(from, from + Number(q.get('n') || 6)).map((x) => spot(iso, x));
+  status(`Comparing ${list.length} places in ${iso}: old view (left), new view (right)`);
+  document.getElementById('grid').style.gridTemplateColumns = 'repeat(4, 1fr)';
+  const res = await Promise.all(list.map(async (it) => [it, await oldView(it), await findView(it)]));
+  for (const [it, o, n] of res) {
+    cell(`${it.name} — old`, o?.data.location.pano, o?.heading, o?.pitch, 'old');
+    cell(`<b>${it.name}</b> — new (${it.kind})`, n?.data.location.pano, n?.heading, n?.pitch);
+  }
+  window.done = true;
+}
+
+if (q.get('build')) {
+  // Progress is kept in this browser, so a reload carries on where it stopped.
+  const KEY = 'topviews.progress';
+  let out = {};
+  try { out = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch {}
+  window.out = out;
+  const jobs = Object.entries(data).flatMap(([iso, xs]) => xs.map((x, i) => [`${iso}:${i}`, spot(iso, x)])).filter(([k]) => !(k in out));
+  const total = Object.values(data).reduce((s, xs) => s + xs.length, 0);
+  let next = 0;
+  let done = total - jobs.length;
+  const t0 = Date.now();
+  async function worker() {
+    while (next < jobs.length) {
+      const [key, it] = jobs[next++];
+      let v = null;
+      for (let attempt = 0; attempt < 3 && !v; attempt++) {
+        try {
+          v = await findView(it);
+          if (!v) break;
+        } catch { await new Promise((r) => setTimeout(r, 2000)); }
+      }
+      out[key] = v ? [v.data.location.pano, +ll(v.data).lat.toFixed(6), +ll(v.data).lng.toFixed(6), Math.round(v.heading), v.pitch] : 0;
+      done++;
+      if (done % 10 === 0) {
+        try { localStorage.setItem(KEY, JSON.stringify(out)); } catch {}
+        const rate = (Date.now() - t0) / 1000 / Math.max(1, done - (total - jobs.length));
+        status(`${done} / ${total} places · about ${Math.round(((total - done) * rate) / 60)} min left`);
+      }
+    }
+  }
+  await Promise.all([1, 2, 3, 4, 5, 6].map(worker));
+  try { localStorage.setItem(KEY, JSON.stringify(out)); } catch {}
+  status(`Done: ${Object.values(out).filter(Boolean).length} of ${total} places have a view.`);
+  const btn = document.getElementById('download');
+  btn.hidden = false;
+  btn.onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(out)], { type: 'application/json' }));
+    a.download = 'topviews.json';
+    a.click();
+  };
+  window.done = true;
+}
+</script>
+</body>
+</html>

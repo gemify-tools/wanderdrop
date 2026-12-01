@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Viewpoint check</title>
+<!-- Developer tool: renders every Recommend view (js/recommend.js) so they can be checked by eye. -->
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #0f1115; color: #e6e8eb; font: 13px/1.35 system-ui, sans-serif; }
+  header { display: flex; gap: 10px; align-items: center; padding: 8px 12px; }
+  header button { background: #1f2430; color: inherit; border: 1px solid #333a48; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  #grid { display: grid; grid-template-columns: repeat(var(--cols, 2), 1fr); gap: 6px; padding: 0 6px 6px; }
+  .cell { position: relative; height: calc((100vh - 50px) / 2); background: #000; }
+  .cell iframe { width: 100%; height: 100%; border: 0; }
+  .cell .lab { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.72); padding: 4px 8px; font-size: 14px; }
+  .cell .lab b { color: #5eead4; }
+  .cell .bad { color: #f87171; }
+  .stills .cell { height: auto; min-height: 120px; }
+  .stills .cell img { display: block; width: 100%; aspect-ratio: 8 / 5; }
+  .stills .cell .lab { position: static; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <button id="prev">‹ Prev</button><span id="page"></span><button id="next">Next ›</button>
+  <span>Renders each Recommend viewpoint the way the app opens it. Use <code>?p=2</code> for page 3, <code>?only=4,9</code> for some places, <code>&amp;live=1</code> for the live viewer.</span>
+</header>
+<div id="grid"></div>
+<script type="module">
+import { RECOMMENDED } from '../js/recommend.js';
+import { initSearch, panoById, panoNear } from '../js/search.js';
+import { bearing, distance } from '../js/geo.js';
+
+const q = new URLSearchParams(location.search);
+const PER = Number(q.get('n') || 9);
+Object.assign(window, { distance, bearing, panoNear, panoById });
+document.documentElement.style.setProperty('--cols', PER > 4 ? 3 : 2);
+const page = Number(q.get('p') || 0);
+const only = q.get('only')?.split(',').map(Number);
+
+await new Promise((resolve) => {
+  window.__ready = resolve;
+  const s = document.createElement('script');
+  s.src = 'https://maps.googleapis.com/maps/api/js?v=weekly&loading=async&callback=__ready';
+  document.head.appendChild(s);
+});
+await google.maps.importLibrary('streetView');
+initSearch(google.maps);
+
+const ll = (d) => ({ lat: d.location.latLng.lat(), lng: d.location.latLng.lng() });
+
+/** Same rules as the app: the saved panorama if it still exists, otherwise the nearest one to where it stood. */
+async function resolve(e) {
+  const [name, , , lat, lng, heading, pitch = 0, pano] = e;
+  let data = pano ? await panoById(pano) : null;
+  const pinned = Boolean(data?.location?.pano);
+  if (!pinned) data = (await panoNear(lat, lng, 30, { indoor: false })) || (await panoNear(lat, lng, 120, { indoor: false }));
+  if (!data) return { name, missing: true };
+  const pos = ll(data);
+  return {
+    name, pano: data.location.pano, lat: pos.lat, lng: pos.lng, heading, pitch,
+    off: Math.round(distance(pos, { lat, lng })), date: data.imageDate, by: data.copyright, pinned,
+  };
+}
+
+// Quick look: Google's keyless thumbnail service draws a still of the same view much faster than a live viewer.
+// Add ?live=1 to see the views in the embedded viewer the app uses instead.
+const LIVE = q.get('live') === '1';
+if (!LIVE) document.documentElement.classList.add('stills');
+function media(r) {
+  if (LIVE) {
+    const f = document.createElement('iframe');
+    f.src = embed(r);
+    return f;
+  }
+  const im = new Image();
+  im.src = `https://streetviewpixels-pa.googleapis.com/v1/thumbnail?cb_client=maps_sv.tactile&w=480&h=300&panoid=${encodeURIComponent(r.pano)}&yaw=${r.heading}&pitch=${-r.pitch}`;
+  return im;
+}
+
+function embed(r) {
+  return 'https://www.google.com/maps/embed?pb=' +
+    `!4v${Date.now()}!6m8!1m7!1s${encodeURIComponent(r.pano)}!2m2!1d${r.lat}!2d${r.lng}!3f${r.heading}!4f${r.pitch}!5f0.7820865974627469`;
+}
+
+window.results = {};
+/** Render places (entries in the RECOMMENDED format) with their list numbers. Also used from the console. */
+window.show = async function show(items) {
+  const grid = document.getElementById('grid');
+  grid.textContent = '';
+  await Promise.all(items.map(async ([i, e]) => {
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    grid.appendChild(cell);
+    const r = await resolve(e);
+    window.results[i] = r;
+    const lab = document.createElement('div');
+    lab.className = 'lab';
+    if (r.missing) {
+      lab.innerHTML = `<b>#${i}</b> ${r.name} — <span class="bad">no Street View</span>`;
+    } else {
+      cell.appendChild(media(r));
+      lab.innerHTML = `<b>#${i}</b> ${r.name} — ${r.pinned ? 'saved pano' : `<span class="bad">saved pano gone; nearest is ${r.off} m away</span>`}, h ${r.heading}°, p ${r.pitch}, ${r.date || '?'}`;
+    }
+    cell.appendChild(lab);
+  }));
+  return items.map(([i]) => window.results[i]);
+};
+
+/* Console helpers for finding a better viewpoint. */
+const cellOf = (r) => {
+  const cell = document.createElement('div');
+  cell.className = 'cell';
+  const lab = document.createElement('div');
+  lab.className = 'lab';
+  lab.innerHTML = `<b>${r.label ?? ''}</b> h ${Math.round(r.heading)}°, p ${r.pitch}, ${r.date || ''} ${r.pano.slice(0, 6)}`;
+  cell.append(media(r), lab);
+  return cell;
+};
+/** Show panoramas ({pano, lat, lng, heading, pitch, label}). */
+window.render = (list) => {
+  const grid = document.getElementById('grid');
+  grid.textContent = '';
+  list.forEach((r) => grid.appendChild(cellOf(r)));
+  return list.length;
+};
+/** Distinct official panoramas around a point (sampled on a grid `step` metres apart, out to `r`). */
+window.near = async (lat, lng, r = 120, step = 40) => {
+  const pts = [];
+  for (let dx = -r; dx <= r; dx += step) for (let dy = -r; dy <= r; dy += step) if (dx * dx + dy * dy <= r * r) pts.push([dx, dy]);
+  const k = Math.cos((lat * Math.PI) / 180);
+  const found = await Promise.all(pts.map(([dx, dy]) => panoNear(lat + dy / 110540, lng + dx / (111320 * k), step * 0.75, { indoor: false })));
+  const seen = new Map();
+  for (const d of found) if (d && !seen.has(d.location.pano)) {
+    const p = ll(d);
+    seen.set(d.location.pano, { pano: d.location.pano, ...p, date: d.imageDate, desc: d.location.description || '', d: Math.round(distance(p, { lat, lng })) });
+  }
+  return [...seen.values()].sort((a, b) => a.d - b.d);
+};
+/** Show panoramas facing a target (or a fixed heading). */
+window.facing = (list, look, pitch = 0) =>
+  render(list.map((p, i) => ({ ...p, pitch, label: `[${i}] ${p.d ?? ''}m`, heading: Array.isArray(look) ? bearing(p, { lat: look[0], lng: look[1] }) : look })));
+/** Panoramas around `at`, closest to the `look` target first, shown facing it. Results stay in window.cands. */
+window.explore = async (at, look, pitch = 0, r = 150, step = 30, max = 9, skip = 0) => {
+  const list = await near(at[0], at[1], r, step);
+  const t = { lat: look[0], lng: look[1] };
+  list.forEach((p) => (p.d = Math.round(distance(p, t))));
+  list.sort((a, b) => a.d - b.d);
+  window.cands = list;
+  const shown = list.slice(skip, skip + max);
+  facing(shown, look, pitch);
+  return shown.map((p, i) => [i, p.pano, +p.lat.toFixed(6), +p.lng.toFixed(6), p.d, p.date]);
+};
+/** One panorama in four directions. */
+window.spin = (p, pitch = 0, from = 0) => render([0, 90, 180, 270].map((h) => ({ ...p, pitch, heading: (h + from) % 360, label: `${(h + from) % 360}°` })));
+
+const all = RECOMMENDED.map((e, i) => [i, e]);
+const items = only ? all.filter(([i]) => only.includes(i)) : all.slice(page * PER, page * PER + PER);
+document.getElementById('page').textContent = only ? `${items.length} places` : `Page ${page + 1} / ${Math.ceil(all.length / PER)}`;
+document.getElementById('prev').onclick = () => (location.search = `?p=${Math.max(0, page - 1)}&n=${PER}`);
+document.getElementById('next').onclick = () => (location.search = `?p=${page + 1}&n=${PER}`);
+window.done = show(items);
+</script>
+</body>
+</html>

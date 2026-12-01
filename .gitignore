@@ -1,0 +1,8 @@
+# Data files stay out of the repo (built or downloaded locally; deploy.ps1 packs them from disk).
+data/
+tools/*.json
+*.json
+!package.json
+!.claude/launch.json
+
+__pycache__/

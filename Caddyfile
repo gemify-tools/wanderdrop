@@ -1,0 +1,14 @@
+# Serves Wanderdrop inside its container on the lab server (wanderdrop.gemify.me -> wanderdrop:4993).
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+:4993 {
+	root * /srv
+	encode zstd gzip
+	# Browsers re-check each file on load, so a redeploy tends to show without bumping the ?v= numbers.
+	header Cache-Control "no-cache"
+	file_server
+}

@@ -1,0 +1,14 @@
+# Wanderdrop on the lab server, behind the shared Caddy proxy (wanderdrop.gemify.me -> wanderdrop:4993).
+# deploy.ps1 copies this folder to ~/apps/wanderdrop/src and runs it.
+name: wanderdrop
+services:
+  web:
+    build: .
+    image: wanderdrop:latest
+    restart: unless-stopped
+    networks:
+      apps:
+        aliases: [wanderdrop]
+networks:
+  apps:
+    external: true
