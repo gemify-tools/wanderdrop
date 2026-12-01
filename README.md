@@ -52,9 +52,9 @@ After editing the code, bump the `?v=` numbers in `index.html` so browsers fetch
   - [OSRM](https://routing.openstreetmap.de): walking routes.
   - [OpenFreeMap](https://openfreemap.org): building outlines for choosing views.
   - Natural Earth and world-atlas: borders.
-- **Top spots data:** `data/topspots.json` holds the top places per country, ranked by how many Wikipedia language editions cover them, with a chosen view for each. It isn't in the repo (`data/` and `*.json` are ignored), so Top spots tends to fail on a fresh clone until it's built:
+- **Top spots data:** `data/topspots.json` holds the top places per country, ranked by how many Wikipedia language editions cover them, with a chosen view for each. To rebuild it:
   1. Run `python tools/build_topspots.py` to build the lists from Wikidata. It takes about half an hour and can resume.
-  2. Optionally, add the views: open `tools/build_topviews.html?build=1` on the local server, download the results, and merge them with `python tools/merge_topviews.py topviews.json`. Hand fixes go in `tools/topview_overrides.json`.
+  2. Add the views: open `tools/build_topviews.html?build=1` on the local server, download the results, and merge them with `python tools/merge_topviews.py topviews.json`. Hand fixes go in `tools/topview_overrides.json`.
 - **Layout:** `index.html`, `css/style.css`, and ES modules in `js/`. `app.js` holds the UI and viewer, `search.js` random locations, `city.js` cities, `sights.js` sights and routes, `viewpoint.js` view finding, and `recommend.js` the Recommend list.
 
 ## License

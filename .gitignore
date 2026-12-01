@@ -1,8 +1,10 @@
-# Data files stay out of the repo (built or downloaded locally; deploy.ps1 packs them from disk).
-data/
+# Data files stay out of the repo (built or downloaded locally; deploy.ps1 packs them from disk),
+# except the Top spots data, which the page needs to work from a fresh clone.
+data/*
 tools/*.json
 *.json
 !package.json
 !.claude/launch.json
+!data/topspots.json
 
 __pycache__/
