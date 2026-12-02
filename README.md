@@ -12,7 +12,7 @@ Drop into a random Google Street View anywhere in the world, with no API key. Fi
 - **Top spots** (`T`): the best-known places inside your filter, most famous first, each opened on a view chosen to show it.
 - **Recommend** (`R`): a hand-picked list of 70 stunning places, each with a checked view and a short description.
 - **Sights nearby:** after a city drop, attractions within 2 miles. You can jump to one, or walk there along a real walking route, including an auto-walk.
-- **Walking:** `↑` `↓` step and `←` `→` turn. Drag the picture to look around, or click it to step toward that spot. The address, mini map, history and share link follow you.
+- **Walking:** `↑` `↓` step and `←` `→` turn. Drag the picture to look around in Google's own viewer. The address, mini map, history and share link follow you.
 - **Mystery mode:** hides the location. Place a guess on a world map and score up to 5,000 points.
 - **More:** a slideshow, history (`K` / `J`), saved views kept in your browser, permalinks and sharing. Press `?` in the app for all shortcuts.
 
@@ -43,7 +43,8 @@ After editing the code, bump the `?v=` numbers in `index.html` so browsers fetch
   - Maps use Leaflet with OpenStreetMap tiles.
 - **Optional key:** a Maps JavaScript API key, added via the **Key** button or in `config.js`, switches to Google's full viewer. That enables Look around and fuller tracking. Google generally requires a billing account for a key.
 - **Free-viewer workarounds:**
-  - The embedded viewer can't report where you look, so the page handles dragging itself. It turns the picture in perspective, filling the edges with eight still images of the spot all round (from Google's keyless thumbnail service, about 1 MB per spot). On release it shows a sharp still of the new view at once and reopens the viewer facing that way behind it.
+  - Dragging is left to Google's embedded viewer, which turns smoothly but can't report where you look. So the arrow keys go by the direction the page last set: after a drag, `↑` may not walk the way you face. Turn with `←` `→` to line them up again.
+  - Clicking into the viewer would hand it the keyboard, so the page takes the keyboard back, and the arrow keys keep walking the tracked path.
   - The likely next step is preloaded, so walking tends to feel immediate.
 - **Data sources:**
   - [Photon](https://photon.komoot.io) and [Nominatim](https://nominatim.openstreetmap.org): city search and boundaries.

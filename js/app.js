@@ -395,7 +395,6 @@ function makeFrame(view) {
   frame.allow = 'fullscreen; accelerometer; gyroscope';
   frame.referrerPolicy = 'strict-origin-when-cross-origin';
   frame.dataset.key = viewKey(view);
-  frame.dir = { h: view.heading, p: view.pitch || 0 }; // the way it was opened (a drag turns it from there)
   frame.loaded = new Promise((res) => {
     frame.addEventListener('load', res, { once: true });
     setTimeout(res, 7000);
@@ -415,75 +414,6 @@ function preloadView(view) {
   return preloaded;
 }
 
-/*
- * Drag rig: still images of the panorama all round you (six around, one up, one down), from Google's keyless
- * thumbnail service (also used by viewpoint.js). While a drag turns the picture, they turn with it underneath (see
- * initDragLook) and fill what the picture no longer covers. Each is 100° across and square, the same scale as the
- * picture, so they line up with it and with each other.
- *
- * They are plain images rather than more copies of Google's viewer: each copy of the viewer is a separate page that
- * Chrome redraws on every move of a drag, which made dragging stutter, while turning an image costs next to nothing.
- */
-const RIG_FACES = [[0, 0], [60, 0], [-60, 0], [120, 0], [-120, 0], [180, 0], [0, 80], [0, -80]]; // [turn, tilt]
-let rig = null; // { pano, faces: [{ el, h, p }] }
-let rigTimer;
-
-/**
- * A still of one view from Google's keyless thumbnail service (at most 1024 × 768). `fov`: whole degrees across
- * (the service turns down fractions).
- */
-function stillUrl(pano, heading, pitch, w, h, fov) {
-  return (
-    'https://streetviewpixels-pa.googleapis.com/v1/thumbnail?cb_client=maps_sv.tactile' +
-    `&panoid=${encodeURIComponent(pano)}&yaw=${round(heading, 2)}&pitch=${round(-pitch, 2)}` +
-    `&w=${Math.round(w)}&h=${Math.round(h)}&thumbfov=${Math.round(fov)}`
-  );
-}
-function dropRig() {
-  clearTimeout(rigTimer);
-  rig?.faces.forEach((x) => x.el.remove());
-  rig = null;
-}
-function sizeRig() {
-  if (!rig) return;
-  const pano = $('#pano');
-  const w = pano.clientWidth;
-  const h = pano.clientHeight;
-  // 100° across at the picture's scale (0.42 × its longer side per radian) comes to about its longer side.
-  const s = 2 * 0.42 * Math.max(w, h) * Math.tan((50 * Math.PI) / 180);
-  for (const { el } of rig.faces) Object.assign(el.style, { width: `${s}px`, height: `${s}px`, left: `${(w - s) / 2}px`, top: `${(h - s) / 2}px` });
-}
-/** Load the rig for this panorama (it covers every direction, so it is loaded once per panorama). */
-function buildRig(entry) {
-  if (!state.free || !entry?.pano || rig?.pano === entry.pano) return;
-  dropRig();
-  const pano = $('#pano');
-  rig = {
-    pano: entry.pano,
-    faces: RIG_FACES.map(([t, p]) => {
-      const h = (((entry.heading + t) % 360) + 360) % 360;
-      const el = new Image();
-      el.className = 'rig';
-      el.alt = '';
-      el.decoding = 'async';
-      el.draggable = false;
-      el.addEventListener('load', () => el.decode().catch(() => {}).then(() => (el.rigReady = true)), { once: true });
-      el.src = stillUrl(entry.pano, h, p, 768, 768, 100);
-      pano.prepend(el);
-      return { el, h, p };
-    }),
-  };
-  sizeRig();
-}
-/** Once a view has stayed on screen a moment, load the rig for it (not while walking on by itself). */
-function scheduleRig() {
-  clearTimeout(rigTimer);
-  rigTimer = setTimeout(() => {
-    const entry = currentEntry();
-    if (entry && !nav.auto && !nav.busy && !state.opts.auto) buildRig(entry);
-  }, 600);
-}
-
 /**
  * Show a view; resolves once it is on screen (true) or was superseded by a newer one (false).
  * `motion`: the view moves forward, so the old one zooms in as it fades into the new one.
@@ -493,8 +423,6 @@ function showImagery(entry, { motion = false } = {}) {
   if (state.free) {
     const gen = ++frameGen;
     const key = viewKey(entry);
-    if (rig && rig.pano !== entry.pano) dropRig(); // stepped on: the rig showed the old spot
-    clearTimeout(rigTimer);
     let frame;
     if (preloaded?.isConnected && preloaded.dataset.key === key) {
       frame = preloaded; // already loading (or drawn) underneath
@@ -524,8 +452,6 @@ function showImagery(entry, { motion = false } = {}) {
       }
       frame.classList.add('front');
       shownFrame = frame;
-      if (rig && rig.pano !== entry.pano) dropRig();
-      scheduleRig();
       return true;
     });
   }
@@ -1779,7 +1705,7 @@ async function stepToward(heading) {
   if (Math.abs(angleDiff(heading, l.heading)) > 70) {
     toast(
       nav.lookedAround
-        ? 'No street that way — the keys go by the way the page last faced, not Google’s own controls. Turn with ← / → or drag the picture first.'
+        ? 'No street that way — the keys go by the way the page last faced, not Google’s own controls. Turn with ← / → first.'
         : 'No street straight that way — turn with ← / → first.',
       false,
       nav.lookedAround ? 4500 : 2500,
@@ -1832,200 +1758,6 @@ async function runArrows() {
   } finally {
     arrows.running = false;
   }
-}
-
-/*
- * Free viewer: Google's embedded viewer can't tell the page which way you turned it, so the page takes the drag
- * itself. The picture turns with the pointer (in perspective, about the viewer's eye), with the drag rig's stills
- * turning underneath to fill the edges. On release a sharp still of the new view shows at once, and the viewer
- * reopens facing that way behind it, so ↑ then walks where you look. A click (no drag) steps toward the spot clicked,
- * and that step is tracked too.
- */
-function initDragLook() {
-  const layer = $('#pano-drag');
-  const DEG = 180 / Math.PI;
-  // Pixels per radian near the middle of the free viewer (it shows about 100° across its longer side).
-  const focal = () => Math.max($('#pano').clientWidth, $('#pano').clientHeight) * 0.42;
-  let drag = null;
-  let wheelTimer;
-
-  const unslide = (el) => {
-    if (!el) return;
-    el.style.transition = '';
-    el.style.transform = '';
-    el.style.transformOrigin = '';
-    el.style.opacity = '';
-  };
-  const flatRig = () => {
-    rig?.faces.forEach((x) => unslide(x.el));
-    $('#pano').classList.remove('turning');
-  };
-  const angle = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
-  // Whether every corner of a w × h frame, turned this way, stays in front of the viewer. Chrome stops drawing an
-  // embedded frame once any of it reaches round to the viewer's side, so the picture is hidden then instead (the
-  // rig's stills, which have no such limit, cover that part of the scene).
-  const inFront = (w, h, f, fp, dh, vp) => {
-    const r = Math.PI / 180;
-    const [cf, sf, ch, sh, cv, sv] = [Math.cos(-fp * r), Math.sin(-fp * r), Math.cos(dh * r), Math.sin(dh * r), Math.cos(vp * r), Math.sin(vp * r)];
-    for (const x of [-w / 2, w / 2]) {
-      for (const y of [-h / 2, h / 2]) {
-        // Same order as the transform below: level the frame (rotateX), turn (rotateY), tilt to the view (rotateX).
-        let z = -f;
-        const y1 = y * cf - z * sf;
-        z = y * sf + z * cf;
-        const z2 = -x * sh + z * ch;
-        z = y1 * sv + z2 * cv;
-        if (z > -0.02 * f) return false;
-      }
-    }
-    return true;
-  };
-  // Turn a flat picture the way a camera turns: rotate it about the viewer's eye, which sits one focal length in
-  // front of the screen. Straight lines stay straight and the near side grows, so it reads as turning, not sliding.
-  // (fh, fp): the way the picture was opened; (vh, vp): the way the drag now looks. Each picture is first levelled
-  // (undo its own tilt), then turned and tilted to the view, so pictures opened different ways line up.
-  const turnEl = (el, fh, fp, vh, vp) => {
-    if (!el?.isConnected) return;
-    const f = focal();
-    const dh = angle(vh - fh);
-    el.style.transition = 'none';
-    el.style.transformOrigin = '50% 50%'; // the picture's own centre of view
-    if (el.tagName === 'IFRAME') el.style.opacity = inFront(el.clientWidth, el.clientHeight, f, fp, dh, vp) ? '' : '0';
-    el.style.transform = `perspective(${f}px) translateZ(${f}px) rotateX(${vp}deg) rotateY(${dh}deg) rotateX(${-fp}deg) translateZ(${-f}px)`;
-  };
-  const turnAll = (d) => {
-    // Behind it all, sky above the horizon and ground below, in case a still hasn't loaded yet.
-    const pano = $('#pano');
-    pano.classList.add('turning');
-    pano.style.setProperty('--horizon', `${pano.clientHeight / 2 + Math.tan((d.pitch * Math.PI) / 180) * focal()}px`);
-    turnEl(d.frame, d.baseH, d.baseP, d.heading, d.pitch);
-    if (rig?.pano !== d.pano) return;
-    for (const x of rig.faces) {
-      if (x.el.rigReady) turnEl(x.el, x.h, x.p, d.heading, d.pitch);
-      else x.el.style.opacity = '0'; // still loading
-    }
-  };
-
-  // On release: a sharp still of exactly the new view, on top, until the viewer has reopened underneath.
-  let still = null;
-  const dropStill = (fade) => {
-    const s = still;
-    still = null;
-    if (!s) return;
-    if (!fade) return s.remove();
-    s.classList.add('gone');
-    setTimeout(() => s.remove(), 350);
-  };
-  const showStill = (entry) => {
-    dropStill(false);
-    const pano = $('#pano');
-    const w = pano.clientWidth;
-    const h = pano.clientHeight;
-    const scale = Math.min(1024 / w, 768 / h); // the service's largest size, same shape as the picture
-    // The picture's field of view across, to whole degrees, and the still's size on screen at the picture's scale.
-    const fov = Math.round(2 * Math.atan(w / 2 / focal()) * DEG);
-    const sw = 2 * focal() * Math.tan(fov / 2 / DEG);
-    const sh = (sw * h) / w;
-    const s = (still = new Image());
-    s.id = 'pano-still';
-    s.alt = '';
-    s.draggable = false;
-    Object.assign(s.style, { width: `${sw}px`, height: `${sh}px`, left: `${(w - sw) / 2}px`, top: `${(h - sh) / 2}px` });
-    s.addEventListener('load', () => still === s && pano.append(s), { once: true });
-    s.src = stillUrl(entry.pano, entry.heading, entry.pitch || 0, w * scale, h * scale, fov);
-  };
-
-  layer.addEventListener('pointerdown', (e) => {
-    const entry = currentEntry();
-    if (!entry || !state.free || (e.pointerType === 'mouse' && e.button !== 0)) return;
-    e.preventDefault();
-    if (document.activeElement?.matches?.('input, textarea, select')) document.activeElement.blur(); // let the keys walk
-    try {
-      layer.setPointerCapture(e.pointerId); // keep the drag going when the pointer leaves the picture
-    } catch {}
-    dropStill(false); // the turned picture and stills are still underneath it
-    const h = entry.heading;
-    const p = entry.pitch || 0;
-    buildRig(entry); // normally loaded already, a moment after the view showed
-    // baseH / baseP: the direction the picture on screen was opened with.
-    const dir = shownFrame?.dir || { h, p };
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, entry, pano: entry.pano, h, p, baseH: dir.h, baseP: dir.p, heading: h, pitch: p, moved: false, frame: shownFrame };
-  });
-
-  layer.addEventListener('pointermove', (e) => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const dx = e.clientX - drag.x;
-    const dy = e.clientY - drag.y;
-    if (!drag.moved) {
-      if (Math.hypot(dx, dy) < 6) return;
-      drag.moved = true;
-      layer.classList.add('dragging');
-      setAutoWalk(false);
-    }
-    const f = focal();
-    // Dragging the scene to the left turns you right; dragging it down tilts the view up.
-    drag.heading = (((drag.h - Math.atan2(dx, f) * DEG) % 360) + 360) % 360;
-    drag.pitch = clamp(drag.p + Math.atan2(dy, f) * DEG, -80, 80);
-    turnAll(drag);
-  });
-
-  const end = (e) => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const d = drag;
-    drag = null;
-    layer.classList.remove('dragging');
-    const entry = currentEntry();
-    if (entry !== d.entry || entry.pano !== d.pano || e.type === 'pointercancel') {
-      unslide(d.frame); // a step or a new place came in meanwhile
-      flatRig();
-      return;
-    }
-    if (!d.moved) {
-      // A click: step toward that part of the picture.
-      const r = $('#pano').getBoundingClientRect();
-      const rel = Math.atan2(e.clientX - (r.left + r.width / 2), focal()) * DEG;
-      if (arrows.queue.length < 3) {
-        arrows.queue.push((((entry.heading + rel) % 360) + 360) % 360);
-        if (!arrows.running) runArrows();
-      }
-      return;
-    }
-    // Let go about where the picture already faces: keep it, nothing to reload.
-    if (Math.abs(angle(d.heading - d.baseH)) < 0.5 && Math.abs(d.pitch - d.baseP) < 0.5) {
-      unslide(d.frame);
-      flatRig();
-      return;
-    }
-    if (d.frame) d.frame.style.transition = '';
-    entry.heading = d.heading;
-    entry.pitch = d.pitch;
-    nav.lastWalk = Date.now();
-    renderNav();
-    updateHash();
-    showStill(entry);
-    // The picture and the rig stay turned under the still until the new view is ready, then the still fades away.
-    showImagery(entry).then((shown) => {
-      if (drag) return; // already dragging again: that drag turns them
-      flatRig();
-      dropStill(true);
-      if (!shown) unslide(d.frame);
-      else if (currentEntry() === entry) preloadNext();
-    });
-  };
-  window.addEventListener('resize', sizeRig);
-  layer.addEventListener('pointerup', end);
-  layer.addEventListener('pointercancel', end);
-
-  // The mouse wheel zooms Google's viewer: let it through for a moment (the zoom isn't tracked).
-  layer.addEventListener(
-    'wheel',
-    () => {
-      layer.style.pointerEvents = 'none';
-      clearTimeout(wheelTimer);
-      wheelTimer = setTimeout(() => (layer.style.pointerEvents = ''), 1500);
-    },
-    { passive: true },
-  );
 }
 
 /** Turn the view; quick repeated presses are combined into one reload of the viewer. */
@@ -2955,7 +2687,6 @@ function wire() {
     }, 0),
   );
 
-  initDragLook();
 
 }
 

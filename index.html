@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" integrity="sha384-c6Rcwz4e4CITMbu/NBmnNS8yN2sC3cUElMEMfP3vqqKFp7GOYaaBBCqmaWBjmkjb" crossorigin="anonymous">
-  <link rel="stylesheet" href="css/style.css?v=39">
+  <link rel="stylesheet" href="css/style.css?v=40">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" integrity="sha384-NElt3Op+9NBMCYaef5HxeJmU4Xeard/Lku8ek6hoPTvYkQPh3zLIrJP7KiRocsxO" crossorigin="anonymous"></script>
   <script src="config.js"></script>
   <!-- Versioned module URLs, so browsers pick up new code after an update instead of a cached copy.
@@ -26,15 +26,15 @@
   <script type="importmap">
   {
     "imports": {
-      "./js/app.js": "./js/app.js?v=39",
-      "./js/countries.js": "./js/countries.js?v=39",
-      "./js/data.js": "./js/data.js?v=39",
-      "./js/search.js": "./js/search.js?v=39",
-      "./js/city.js": "./js/city.js?v=39",
-      "./js/sights.js": "./js/sights.js?v=39",
-      "./js/geo.js": "./js/geo.js?v=39",
-      "./js/recommend.js": "./js/recommend.js?v=39",
-      "./js/viewpoint.js": "./js/viewpoint.js?v=39"
+      "./js/app.js": "./js/app.js?v=40",
+      "./js/countries.js": "./js/countries.js?v=40",
+      "./js/data.js": "./js/data.js?v=40",
+      "./js/search.js": "./js/search.js?v=40",
+      "./js/city.js": "./js/city.js?v=40",
+      "./js/sights.js": "./js/sights.js?v=40",
+      "./js/geo.js": "./js/geo.js?v=40",
+      "./js/recommend.js": "./js/recommend.js?v=40",
+      "./js/viewpoint.js": "./js/viewpoint.js?v=40"
     }
   }
   </script>
@@ -42,7 +42,6 @@
 </head>
 <body>
   <div id="pano" aria-label="Street View"></div>
-  <div id="pano-drag" aria-hidden="true"></div>
   <div id="focus-sink" tabindex="-1" aria-hidden="true"></div>
   <div id="pano-empty">
     <div class="empty-inner">
@@ -398,7 +397,7 @@
         <tr><td><kbd>S</kbd></td><td>Stop a search or slideshow</td></tr>
         <tr><td><kbd>Esc</kbd></td><td>Close panels</td></tr>
       </table>
-      <p class="muted">Shortcuts keep working after you click or drag in the Street View. Drag the picture to look around and ↑ tends to walk the way you look; a click on the picture steps toward that spot.</p>
+      <p class="muted">Shortcuts keep working after you click or drag in the Street View. Drag the picture to look around. The keys go by the way the page last faced, so after a drag, turn with ← / → before walking.</p>
       <h3>Data</h3>
       <p class="muted">Imagery © Google Street View (shown in Google's embedded viewer). Map tiles © OpenStreetMap contributors. City boundaries, amenities and sights © OpenStreetMap contributors (Nominatim, Photon, Overpass); some sights from Wikipedia. Walking routes: OSRM on routing.openstreetmap.de (FOSSGIS). Country borders and populated places: Natural Earth.</p>
     </div>

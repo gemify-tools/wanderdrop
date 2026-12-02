@@ -50,37 +50,17 @@ button svg, .search svg, .filter svg { width: 18px; height: 18px; fill: none; st
 /* ---------- Street View ---------- */
 #pano { position: fixed; top: 0; right: 0; bottom: var(--bar-h); left: var(--rail-w); background: #000; }
 #pano { overflow: hidden; }
-/* While a drag turns the view: sky above the horizon, ground below, behind the views (it shows only in gaps). */
-#pano.turning { background: linear-gradient(to bottom, #a9bccd 0, #c9d3dc calc(var(--horizon, 50%) - 2px), #8b8e90 var(--horizon, 50%), #5b5e61 calc(var(--horizon, 50%) + 120px), #3f4245 100%); }
 #pano iframe {
   position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block;
   transform-origin: 50% 58%; transition: opacity .45s ease, transform .45s ease;
 }
 #pano iframe.front { z-index: 2; } /* the view on screen; the next one loads underneath */
-/* Drag rig: stills all round, under the picture, turned with a drag to fill the edges (see app.js). */
-#pano img.rig { position: absolute; z-index: 1; pointer-events: none; user-select: none; will-change: transform; }
-/* While being turned, the picture leaves out Google's address card (top left), buttons (lower right edge) and bottom
-   strip: turned, they would float in the scene. The stills underneath cover those parts. */
-#pano.turning iframe.front {
-  clip-path: polygon(0 70px, 192px 70px, 192px 0, 100% 0, 100% 55%, calc(100% - 52px) 55%, calc(100% - 52px) calc(100% - 48px), 0 calc(100% - 48px));
-}
-/* On release: a sharp still of the new view, until the viewer has reopened underneath. */
-#pano-still { position: absolute; z-index: 4; pointer-events: none; user-select: none; transition: opacity .3s ease; }
-#pano-still.gone { opacity: 0; }
 #pano iframe.anticipating { transform: scale(1.05); transition: transform 2.4s cubic-bezier(.2, .6, .3, 1); }
 #pano iframe.leaving { z-index: 3; opacity: 0; pointer-events: none; }
 #pano iframe.leaving.advancing { transform: scale(1.14); }
 @media (prefers-reduced-motion: reduce) {
   #pano iframe.anticipating, #pano iframe.leaving.advancing { transform: none; }
 }
-/* Free viewer: drags and clicks on the picture land here, so the page knows which way you look. Google's own
-   buttons (right edge) and links (bottom strip) stay uncovered. */
-#pano-drag {
-  display: none; position: fixed; z-index: 1; top: 0; left: var(--rail-w); right: 64px; bottom: calc(var(--bar-h) + 22px);
-  cursor: grab; touch-action: none;
-}
-body.free #pano-drag { display: block; }
-#pano-drag.dragging { cursor: grabbing; }
 #focus-sink { position: fixed; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; outline: none; pointer-events: none; }
 #pano-empty {
   position: fixed; top: 0; right: 0; bottom: var(--bar-h); left: var(--rail-w); display: grid; place-items: center; pointer-events: none;
