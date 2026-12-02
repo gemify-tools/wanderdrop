@@ -57,14 +57,16 @@ button svg, .search svg, .filter svg { width: 18px; height: 18px; fill: none; st
   transform-origin: 50% 58%; transition: opacity .45s ease, transform .45s ease;
 }
 #pano iframe.front { z-index: 2; } /* the view on screen; the next one loads underneath */
-/* Drag rig (narrow views turned with a drag to fill the edges), under the picture, without Google's address card
-   (top left), buttons (right edge) or bottom strip; the views beside each one cover those parts. */
-#pano iframe.rig { z-index: 1; pointer-events: none; }
-/* The rig views always, and the picture while it is being turned, leave out Google's address card (top left), buttons
-   (lower right edge) and bottom strip: turned, they would float in the scene. The views beside cover those parts. */
-#pano iframe.rig, #pano.turning iframe.front {
+/* Drag rig: stills all round, under the picture, turned with a drag to fill the edges (see app.js). */
+#pano img.rig { position: absolute; z-index: 1; pointer-events: none; user-select: none; will-change: transform; }
+/* While being turned, the picture leaves out Google's address card (top left), buttons (lower right edge) and bottom
+   strip: turned, they would float in the scene. The stills underneath cover those parts. */
+#pano.turning iframe.front {
   clip-path: polygon(0 70px, 192px 70px, 192px 0, 100% 0, 100% 55%, calc(100% - 52px) 55%, calc(100% - 52px) calc(100% - 48px), 0 calc(100% - 48px));
 }
+/* On release: a sharp still of the new view, until the viewer has reopened underneath. */
+#pano-still { position: absolute; z-index: 4; pointer-events: none; user-select: none; transition: opacity .3s ease; }
+#pano-still.gone { opacity: 0; }
 #pano iframe.anticipating { transform: scale(1.05); transition: transform 2.4s cubic-bezier(.2, .6, .3, 1); }
 #pano iframe.leaving { z-index: 3; opacity: 0; pointer-events: none; }
 #pano iframe.leaving.advancing { transform: scale(1.14); }

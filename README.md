@@ -43,9 +43,8 @@ After editing the code, bump the `?v=` numbers in `index.html` so browsers fetch
   - Maps use Leaflet with OpenStreetMap tiles.
 - **Optional key:** a Maps JavaScript API key, added via the **Key** button or in `config.js`, switches to Google's full viewer. That enables Look around and fuller tracking. Google generally requires a billing account for a key.
 - **Free-viewer workarounds:**
-  - The embedded viewer can't report where you look, so the page handles dragging itself. It turns the picture in perspective, with a few extra views of the spot loaded underneath to fill the edges, then reopens the viewer facing the new way.
+  - The embedded viewer can't report where you look, so the page handles dragging itself. It turns the picture in perspective, filling the edges with eight still images of the spot all round (from Google's keyless thumbnail service, about 1 MB per spot). On release it shows a sharp still of the new view at once and reopens the viewer facing that way behind it.
   - The likely next step is preloaded, so walking tends to feel immediate.
-  - These extra views use more data and memory than a single view.
 - **Data sources:**
   - [Photon](https://photon.komoot.io) and [Nominatim](https://nominatim.openstreetmap.org): city search and boundaries.
   - [Overpass](https://overpass-api.de) and Wikipedia: nearby sights.
