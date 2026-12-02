@@ -419,7 +419,6 @@ function preloadView(view) {
  * `motion`: the view moves forward, so the old one zooms in as it fades into the new one.
  */
 function showImagery(entry, { motion = false } = {}) {
-  nav.lookedAround = false; // a fresh view faces the way the page knows
   if (state.free) {
     const gen = ++frameGen;
     const key = viewKey(entry);
@@ -1332,8 +1331,6 @@ const nav = {
   auto: false, autoTimer: null, prefetching: false,
   route: null, routeIdx: 0, routing: false, routedAt: 0,
   lastWalk: 0, // when you last stepped or turned (preloading only runs while you are walking)
-  lookedAround: false, // used Google's own controls in the picture since the page last set the direction
-  toldLook: false, // already explained that turning with Google's own controls isn't tracked
   visits: new Map(), // panoramas visited on this walk, so auto-walk doesn't go round in circles
 };
 
@@ -1703,20 +1700,9 @@ async function stepToward(heading) {
   }
   const l = links.reduce((a, b) => (Math.abs(angleDiff(heading, a.heading)) <= Math.abs(angleDiff(heading, b.heading)) ? a : b));
   if (Math.abs(angleDiff(heading, l.heading)) > 70) {
-    toast(
-      nav.lookedAround
-        ? 'No street that way — the keys go by the way the page last faced, not Google’s own controls. Turn with ← / → first.'
-        : 'No street straight that way — turn with ← / → first.',
-      false,
-      nav.lookedAround ? 4500 : 2500,
-    );
+    toast('No street straight that way — turn with ← / → first.', false, 2500);
     return false;
   }
-  if (nav.lookedAround && !nav.toldLook) {
-    nav.toldLook = true;
-    toast('The keys walk the way the page last faced; turning with Google’s own controls isn’t tracked.', false, 4000);
-  }
-  nav.lookedAround = false;
   return navStep(l);
 }
 
@@ -1748,7 +1734,6 @@ async function runArrows() {
       }
       if (key === 'ArrowLeft' || key === 'ArrowRight') {
         arrows.lastTurn = Date.now();
-        nav.lookedAround = false;
         turnView(entry.heading + (key === 'ArrowLeft' ? -45 : 45));
         continue;
       }
@@ -2681,7 +2666,6 @@ function wire() {
     setTimeout(() => {
       const a = document.activeElement;
       if (state.free && a?.tagName === 'IFRAME' && a.closest('#pano')) {
-        nav.lookedAround = true; // the picture may now face another way than the keys think
         $('#focus-sink').focus({ preventScroll: true });
       }
     }, 0),
